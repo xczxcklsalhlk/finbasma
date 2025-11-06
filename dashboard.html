@@ -1,0 +1,457 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>لوحة التحكم - إدارة المنتجات</title>
+  <style>
+    body { font-family: 'Segoe UI', sans-serif; background: #f0f2f5; margin: 0; padding: 20px; color: #333; }
+    h1 { text-align: center; color: #222; }
+    .back-btn { position: fixed; top: 20px; right: 20px; background: #0d47a1; color: white; padding: 10px 16px; border-radius: 8px; text-decoration: none; font-weight: bold; z-index: 1000; }
+    #search { margin: 20px auto; display: block; max-width: 400px; width: 100%; padding: 12px; font-size: 16px; border-radius: 8px; border: 1px solid #ccc; }
+    #products { max-width: 900px; margin: auto; display: grid; grid-template-columns: repeat(auto-fill,minmax(280px,1fr)); gap: 15px; }
+    .product-box { background: #fff; padding: 20px; border-radius: 12px; box-shadow: 0 4px 8px rgba(0,0,0,0.1); display: flex; flex-direction: column; gap: 10px; position: relative; }
+    .product-id { font-weight: bold; color: #555; word-break: break-word; font-size: 14px; }
+    .price-input, .name-input, .cost-input, .stock-input, .max-order-input { padding: 10px; font-size: 14px; border: 1px solid #ccc; border-radius: 6px; }
+    .btn { padding: 10px; font-size: 14px; border: none; border-radius: 6px; cursor: pointer; }
+    .update-btn { background: #007bff; color: white; }
+    .delete-btn { background: #dc3545; color: white; }
+    .offer-btn { background: #28a745; color: white; }
+    .remove-offer-btn { background: #ffc107; color: black; }
+    .availability-btn { background: #6c757d; color: white; }
+    .make-available-btn { background: #17a2b8; color: white; }
+    .add-section { max-width: 900px; margin: 40px auto; background: white; padding: 20px; border-radius: 12px; box-shadow: 0 4px 10px rgba(0,0,0,0.1); }
+    .add-section input { margin: 10px 0; width: 100%; }
+    #alert { margin: 20px auto; max-width: 900px; padding: 10px; border-radius: 8px; display: none; text-align: center; font-weight: bold; }
+    #alert.success { background: #d4edda; color: #155724; border: 1px solid #c3e6cb; }
+    #alert.error { background: #f8d7da; color: #721c24; border: 1px solid #f5c6cb; }
+    #filter-buttons { max-width: 900px; margin: 10px auto 20px auto; text-align: center; }
+    #filter-buttons button {
+      margin: 0 10px;
+      padding: 10px 20px;
+      font-size: 15px;
+      border-radius: 8px;
+      border: none;
+      cursor: pointer;
+      font-weight: bold;
+    }
+    #filter-buttons button.active {
+      background-color: #007bff;
+      color: white;
+    }
+    #filter-buttons button:not(.active) {
+      background-color: #e0e0e0;
+      color: #333;
+    }
+    .profit-info {
+      font-size: 12px;
+      color: #28a745;
+      font-weight: bold;
+      margin-top: 5px;
+    }
+    .availability-badge {
+      position: absolute;
+      top: 10px;
+      left: 10px;
+      background: #dc3545;
+      color: white;
+      padding: 5px 10px;
+      border-radius: 4px;
+      font-size: 12px;
+      font-weight: bold;
+    }
+    .availability-checkbox {
+      display: flex;
+      align-items: center;
+      margin-top: 10px;
+      gap: 8px;
+    }
+    .stock-info {
+      font-size: 12px;
+      color: #007bff;
+      font-weight: bold;
+      margin-top: 5px;
+    }
+    .max-order-info {
+      font-size: 12px;
+      color: #ff5722;
+      font-weight: bold;
+      margin-top: 5px;
+    }
+    .low-stock {
+      color: #dc3545;
+      font-weight: bold;
+    }
+  </style>
+</head>
+<body>
+
+<a href="index.html" class="back-btn">← رجوع</a>
+<h1>لوحة التحكم - إدارة المنتجات</h1>
+
+<div id="filter-buttons">
+  <button id="show-all-btn" class="active">عرض كل المنتجات</button>
+  <button id="show-offers-btn">عرض العروض فقط</button>
+  <button id="show-low-stock-btn">عرض المخزون المنخفض</button>
+</div>
+
+<input type="text" id="search" placeholder="🔍 ابحث باسم المنتج..." />
+<div id="alert"></div>
+<div id="products">جارٍ التحميل...</div>
+
+<div class="add-section">
+  <h3>➕ إضافة منتج جديد</h3>
+  <input type="text" id="new-id" placeholder="معرّف المنتج (product-id)" />
+  <input type="text" id="new-name" placeholder="اسم المنتج" />
+  <input type="number" id="new-cost" placeholder="سعر الشراء (جنيه)" />
+  <input type="number" id="new-price" placeholder="سعر البيع (جنيه)" />
+  <input type="number" id="new-stock" placeholder="الكمية في المخزن" value="0" min="0" />
+  <input type="number" id="new-max-order" placeholder="الحد الأقصى للطلب (0 = لا حدود)" value="0" min="0" />
+  <div class="availability-checkbox">
+    <input type="checkbox" id="new-available" checked>
+    <label for="new-available">المنتج متوفر</label>
+  </div>
+  <button class="btn update-btn" onclick="addProduct()">إضافة</button>
+</div>
+
+<script src="https://www.gstatic.com/firebasejs/8.10.1/firebase-app.js"></script>
+<script src="https://www.gstatic.com/firebasejs/8.10.1/firebase-firestore.js"></script>
+<script>
+const firebaseConfig = {
+  apiKey: "AIzaSyBKtxMNJ3n_YIsy671sbhlk8Qm1yt5uSB4",
+  authDomain: "mostafa-products.firebaseapp.com",
+  projectId: "mostafa-products",
+  storageBucket: "mostafa-products.firebasestorage.app",
+  messagingSenderId: "841270845665",
+  appId: "1:841270845665:web:f2f857112688b8b8be57a0"
+};
+
+firebase.initializeApp(firebaseConfig);
+const db = firebase.firestore();
+
+const productsDiv = document.getElementById("products");
+const alertDiv = document.getElementById("alert");
+const searchInput = document.getElementById("search");
+const showAllBtn = document.getElementById("show-all-btn");
+const showOffersBtn = document.getElementById("show-offers-btn");
+const showLowStockBtn = document.getElementById("show-low-stock-btn");
+
+function showAlert(msg, type = "success") {
+  alertDiv.textContent = msg;
+  alertDiv.className = type === "error" ? "error" : "success";
+  alertDiv.style.display = "block";
+  setTimeout(() => alertDiv.style.display = "none", 3000);
+}
+
+let allProducts = [];
+let allOffers = {};
+let filteredProducts = [];
+let currentFilter = "all"; // "all", "offers", or "low-stock"
+
+// دالة لإنشاء معرف آمن للعناصر
+function createSafeId(id) {
+  return id.replace(/[^a-zA-Z0-9-_]/g, '_');
+}
+
+async function loadProducts() {
+  productsDiv.innerHTML = "جارٍ التحميل...";
+  try {
+    const [productsSnapshot, offersSnapshot] = await Promise.all([
+      db.collection("products").get(),
+      db.collection("offers").get()
+    ]);
+
+    allOffers = {};
+    offersSnapshot.forEach(doc => {
+      allOffers[doc.id] = true;
+    });
+
+    allProducts = [];
+    productsSnapshot.forEach(doc => {
+      const data = doc.data();
+      allProducts.push({ 
+        id: doc.id, 
+        ...data, 
+        isOffer: !!allOffers[doc.id],
+        available: data.available !== undefined ? data.available : true,
+        stock: data.stock !== undefined ? data.stock : 0,
+        maxOrder: data.maxOrder !== undefined ? data.maxOrder : 0
+      });
+    });
+
+    applyFilterAndRender();
+  } catch (e) {
+    showAlert("❌ فشل في تحميل المنتجات", "error");
+    console.error(e);
+  }
+}
+
+function applyFilterAndRender() {
+  // طبق فلتر العرض
+  if (currentFilter === "offers") {
+    filteredProducts = allProducts.filter(p => p.isOffer);
+  } else if (currentFilter === "low-stock") {
+    filteredProducts = allProducts.filter(p => p.stock < 10 && p.stock > 0);
+  } else {
+    filteredProducts = [...allProducts];
+  }
+
+  // طبق فلتر البحث
+  const searchTerm = searchInput.value.trim().toLowerCase();
+  if (searchTerm) {
+    filteredProducts = filteredProducts.filter(p => p.name?.toLowerCase().includes(searchTerm));
+  }
+
+  renderProducts(filteredProducts);
+}
+
+function renderProducts(products) {
+  productsDiv.innerHTML = "";
+  if (products.length === 0) {
+    productsDiv.innerHTML = "<p style='text-align:center; color:#666;'>لا توجد منتجات للعرض</p>";
+    return;
+  }
+
+  products.forEach(product => {
+    const profit = product.price && product.cost ? (product.price - product.cost) : 0;
+    const safeId = createSafeId(product.id);
+    
+    const box = document.createElement("div");
+    box.className = "product-box";
+    
+    // إضافة شارة "غير متوفر" إذا كان المنتج غير متوفر
+    if (!product.available) {
+      const badge = document.createElement("div");
+      badge.className = "availability-badge";
+      badge.textContent = "غير متوفر";
+      box.appendChild(badge);
+    }
+    
+    box.innerHTML = `
+      <div class="product-id">
+        🆔 ${product.id}
+        ${product.isOffer ? '<span style="color: #28a745; font-weight: bold; margin-right: 10px;">📢 على عرض</span>' : ''}
+      </div>
+      <input class="name-input" value="${product.name || ''}" placeholder="اسم المنتج" />
+      <small>سعر الشراء</small>
+      <input style="color: red !important; font-size:25px"  class="cost-input" type="number" value="${product.cost || ''}" placeholder="سعر الشراء" />
+      <small>سعر البيع</small>
+      <input  style="color: green !important; font-size:25px " class="price-input" type="number" value="${product.price || ''}" placeholder="سعر البيع" />
+      ${profit > 0 ? `<div class="profit-info">💰 الربح: ${profit.toFixed(2)} ج (${((profit / product.cost) * 100).toFixed(2)}%)</div>` : ''}
+      
+      <small>الكمية في المخزن</small>
+      <input class="stock-input" type="number" value="${product.stock || 0}" placeholder="الكمية في المخزن" min="0" />
+      
+      <small>الحد الأقصى للطلب (0 = لا حدود)</small>
+      <input class="max-order-input" type="number" value="${product.maxOrder || 0}" placeholder="الحد الأقصى للطلب" min="0" />
+      
+      ${product.stock > 0 ? 
+        `<div class="stock-info">📦 المخزون: ${product.stock} وحدة</div>` : 
+        `<div class="stock-info low-stock">⛔ المخزون: نافذ</div>`}
+      
+      ${product.maxOrder > 0 ? 
+        `<div class="max-order-info">📋 الحد الأقصى للطلب: ${product.maxOrder} وحدة</div>` : 
+        `<div class="max-order-info">📋 لا يوجد حد أقصى للطلب</div>`}
+      
+      <div class="availability-checkbox">
+        <input type="checkbox" id="available-${safeId}" ${product.available ? 'checked' : ''}>
+        <label for="available-${safeId}">المنتج متوفر</label>
+      </div>
+      <button class="btn update-btn">💾 تحديث</button>
+      <button class="btn delete-btn">🗑️ حذف</button>
+      <button class="btn offer-btn">📢 عرض كعرض</button>
+      <button class="btn remove-offer-btn">❌ حذف العرض</button>
+      ${product.available ? 
+        '<button class="btn availability-btn">❌ وضع كغير متوفر</button>' : 
+        '<button class="btn make-available-btn">✅ وضع كمتوفر</button>'}
+    `;
+
+    const nameInput = box.querySelector('.name-input');
+    const costInput = box.querySelector('.cost-input');
+    const priceInput = box.querySelector('.price-input');
+    const stockInput = box.querySelector('.stock-input');
+    const maxOrderInput = box.querySelector('.max-order-input');
+    const updateBtn = box.querySelector('.update-btn');
+    const deleteBtn = box.querySelector('.delete-btn');
+    const offerBtn = box.querySelector('.offer-btn');
+    const removeOfferBtn = box.querySelector('.remove-offer-btn');
+    const availabilityBtn = box.querySelector('.availability-btn') || box.querySelector('.make-available-btn');
+    const availabilityCheckbox = box.querySelector(`#available-${safeId}`);
+
+    updateBtn.onclick = async () => {
+      const newName = nameInput.value.trim();
+      const newCost = parseFloat(costInput.value.trim());
+      const newPrice = parseFloat(priceInput.value.trim());
+      const newStock = parseInt(stockInput.value.trim());
+      const newMaxOrder = parseInt(maxOrderInput.value.trim());
+      const newAvailable = availabilityCheckbox.checked;
+      
+      if (!newName || isNaN(newCost) || isNaN(newPrice) || isNaN(newStock) || isNaN(newMaxOrder)) {
+        showAlert("❌ الاسم أو السعر أو الكمية غير صالحة", "error");
+        return;
+      }
+      try {
+        await db.collection("products").doc(product.id).set({ 
+          name: newName, 
+          cost: newCost,
+          price: newPrice,
+          stock: newStock,
+          maxOrder: newMaxOrder,
+          available: newAvailable
+        }, { merge: true });
+        showAlert(`✅ تم تحديث المنتج (${product.id})`);
+        await loadProducts();
+      } catch (e) {
+        showAlert("❌ فشل في التحديث", "error");
+        console.error(e);
+      }
+    };
+
+    deleteBtn.onclick = async () => {
+      if (confirm(`هل تريد حذف المنتج (${product.id})؟`)) {
+        try {
+          await db.collection("products").doc(product.id).delete();
+          // Also remove from offers if it exists there
+          await db.collection("offers").doc(product.id).delete().catch(() => {});
+          showAlert("✅ تم حذف المنتج");
+          await loadProducts();
+        } catch (e) {
+          showAlert("❌ فشل في الحذف", "error");
+        }
+      }
+    };
+
+    offerBtn.onclick = async () => {
+      const name = nameInput.value.trim();
+      const price = parseFloat(priceInput.value.trim());
+      if (!name || isNaN(price)) {
+        showAlert("❌ الاسم أو السعر غير صالح", "error");
+        return;
+      }
+      try {
+        await db.collection("offers").doc(product.id).set({ name, price });
+        showAlert("✅ تم إضافة المنتج إلى العروض");
+        await loadProducts();
+      } catch (e) {
+        showAlert("❌ فشل في إضافة العرض", "error");
+        console.error(e);
+      }
+    };
+
+    removeOfferBtn.onclick = async () => {
+      try {
+        await db.collection("offers").doc(product.id).delete();
+        showAlert("✅ تم حذف العرض من العروض");
+        await loadProducts();
+      } catch (e) {
+        showAlert("❌ فشل في حذف العرض", "error");
+        console.error(e);
+      }
+    };
+
+    availabilityBtn.onclick = async () => {
+      try {
+        const newAvailability = !product.available;
+        await db.collection("products").doc(product.id).set({ 
+          available: newAvailability 
+        }, { merge: true });
+        showAlert(`✅ تم ${newAvailability ? 'تمكين' : 'تعطيل'} المنتج`);
+        await loadProducts();
+      } catch (e) {
+        showAlert("❌ فشل في تغيير حالة التوفر", "error");
+        console.error(e);
+      }
+    };
+
+    productsDiv.appendChild(box);
+  });
+}
+
+searchInput.addEventListener("input", () => {
+  applyFilterAndRender();
+});
+
+showAllBtn.onclick = () => {
+  currentFilter = "all";
+  setActiveFilterButton();
+  applyFilterAndRender();
+};
+
+showOffersBtn.onclick = () => {
+  currentFilter = "offers";
+  setActiveFilterButton();
+  applyFilterAndRender();
+};
+
+showLowStockBtn.onclick = () => {
+  currentFilter = "low-stock";
+  setActiveFilterButton();
+  applyFilterAndRender();
+};
+
+function setActiveFilterButton() {
+  // إزالة النشاط من جميع الأزرار
+  showAllBtn.classList.remove("active");
+  showOffersBtn.classList.remove("active");
+  showLowStockBtn.classList.remove("active");
+  
+  // إضافة النشاط للزر المحدد
+  if (currentFilter === "all") {
+    showAllBtn.classList.add("active");
+  } else if (currentFilter === "offers") {
+    showOffersBtn.classList.add("active");
+  } else if (currentFilter === "low-stock") {
+    showLowStockBtn.classList.add("active");
+  }
+}
+
+async function addProduct() {
+  const id = document.getElementById("new-id").value.trim();
+  const name = document.getElementById("new-name").value.trim();
+  const cost = parseFloat(document.getElementById("new-cost").value.trim());
+  const price = parseFloat(document.getElementById("new-price").value.trim());
+  const stock = parseInt(document.getElementById("new-stock").value.trim());
+  const maxOrder = parseInt(document.getElementById("new-max-order").value.trim());
+  const available = document.getElementById("new-available").checked;
+
+  if (!id || !name || isNaN(cost) || isNaN(price) || isNaN(stock) || isNaN(maxOrder)) {
+    showAlert("❌ أدخل كل البيانات بشكل صحيح", "error");
+    return;
+  }
+
+  try {
+    await db.collection("products").doc(id).set({ 
+      name, 
+      cost, 
+      price, 
+      stock, 
+      maxOrder, 
+      available 
+    });
+    showAlert("✅ تم إضافة المنتج");
+    document.getElementById("new-id").value = '';
+    document.getElementById("new-name").value = '';
+    document.getElementById("new-cost").value = '';
+    document.getElementById("new-price").value = '';
+    document.getElementById("new-stock").value = '0';
+    document.getElementById("new-max-order").value = '0';
+    document.getElementById("new-available").checked = true;
+    loadProducts();
+  } catch (e) {
+    showAlert("❌ فشل في الإضافة", "error");
+    console.error(e);
+  }
+}
+
+document.addEventListener("DOMContentLoaded", () => {
+  const user = JSON.parse(localStorage.getItem("user"));
+  if (!user || user.phone !== "01021502941") {
+    alert("🔒 يجب تسجيل الدخول كمشرف لعرض هذه الصفحة");
+    window.location.href = "login.html";
+    return;
+  }
+  loadProducts();
+});
+</script>
+</body>
+</html> 
